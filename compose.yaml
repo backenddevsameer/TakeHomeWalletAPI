@@ -1,0 +1,40 @@
+services:
+  db:
+    image: postgres:17-bookworm
+    environment:
+      POSTGRES_DB: wallet
+      POSTGRES_USER: wallet
+      POSTGRES_PASSWORD: ${WALLET_DB_PASSWORD:-wallet-local-demo}
+    volumes:
+      - wallet_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "wallet", "-d", "wallet"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  migrate:
+    image: postgres:17-bookworm
+    environment: &wallet_connection
+      PGHOST: db
+      PGDATABASE: wallet
+      PGUSER: wallet
+      PGPASSWORD: ${WALLET_DB_PASSWORD:-wallet-local-demo}
+    command: ["psql", "--no-psqlrc", "--set=ON_ERROR_STOP=1", "--single-transaction", "--file=/schema.sql"]
+    volumes:
+      - ./WalletAPI/schema.sql:/schema.sql:ro
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    build: ./WalletAPI
+    environment: *wallet_connection
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    ports:
+      - "127.0.0.1:8080:8080"
+
+volumes:
+  wallet_data:
