@@ -53,6 +53,14 @@ Exercise a deposit and a transfer. Compare their transaction IDs and amounts wit
 
 See [disaster-recovery.md](disaster-recovery.md) for point-in-time recovery and restore acceptance. Restore PostgreSQL from its database backups. The ledger archive supports reconciliation. The bucket uses versioning and customer-managed encryption. No automatic archive deletion or Object Lock retention has been selected.
 
+## Idempotency signing keys and activation
+
+Before starting API tasks, populate the `idempotency_signing_secret` with JSON fields `active_key_id` and `keys`. The `keys` object maps short key IDs to randomly generated 32-byte secrets encoded as 64 hex characters. Keep the values in Secrets Manager. Only the API execution role needs the signing secret.
+
+Migrate clients to `POST /idempotency-keys` and drain older application tasks before activating cutover. Run the migration task with the command override `python -m WalletAPI.admin enable-idempotency-cutover`. Verify known legacy replays and refusals for unknown and missing keys. Then deploy with `require_idempotency_cutover = true` and keep that setting on supported rollback task definitions. Run retention commands from the root [wallet runbook](../README.md) as one-off operator tasks after checking the rollback set.
+
+Rotate the signing ring in two deployments. First distribute the new verification key to every API task. Then select it as the active signing key and redeploy. Retain prior verification keys until 30 days after their final issuance. Keep the ring recoverable separately from the database. [ECS secret rotation behavior](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/secrets-envvar-secrets-manager.html)
+
 ## Scheduled reconciliation
 
 When services are enabled, EventBridge Scheduler starts an hourly private Fargate task with a read-only PostgreSQL role. It logs counts to the reconciliation log group. The failure alarm sends a generic message to the operations SNS topic on a discrepancy or a failed check. A separate alarm detects sustained absence of check results. Configure and confirm SNS subscriptions outside the repository.

@@ -32,6 +32,8 @@ Stage 10 reused T03 and T05 in the same folder. After approval, remove the recon
 
 Stage 11 reused that folder for the reversal and reconciliation tests and the native HTTPS benchmark with synthetic funds. Remove its logs, dependency audit output, synthetic database data, and Terraform work copy when cleanup is authorized.
 
+Stage 12 reused the same location. Remove the cutover tests' output, synthetic PostgreSQL database, and `idempotency-cutover-tls` directory with the retained folder after cleanup approval.
+
 ## Authorized cleanup sequence
 
 1. Stop only the API, database, gateway, or collector processes started for the task. Close any open file handles. Check the temporary database PID files before removing their data directories.

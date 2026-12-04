@@ -61,8 +61,10 @@ class Wallet:
             claimed = conn.execute(
                 """
                 INSERT INTO idempotency_keys (principal_id, route, request_key, request_body, expires_at, server_issued)
-                SELECT %s, %s, %s, %s, COALESCE(%s, statement_timestamp() + INTERVAL '720 hours'), %s
-                WHERE NOT EXISTS (
+                SELECT %s, %s, %s, %s, COALESCE(expiry.deadline, statement_timestamp() + INTERVAL '720 hours'), %s
+                FROM (VALUES (%s::TIMESTAMPTZ)) AS expiry(deadline)
+                WHERE (expiry.deadline IS NULL OR expiry.deadline > clock_timestamp())
+                  AND NOT EXISTS (
                     SELECT 1 FROM idempotency_keys
                     WHERE principal_id = '00000000-0000-0000-0000-000000000000'
                       AND route = %s AND request_key = %s
@@ -70,7 +72,7 @@ class Wallet:
                 ON CONFLICT (principal_id, route, request_key) DO NOTHING
                 RETURNING request_key
                 """,
-                (principal.id, route, request_key, Jsonb(request_body), signed_expiry, server_issued, route, request_key),
+                (principal.id, route, request_key, Jsonb(request_body), server_issued, signed_expiry, route, request_key),
             ).fetchone()
             # The claim can wait for a concurrent writer, so check the signed deadline after the claim.
             if server_issued and conn.execute("SELECT clock_timestamp() >= %s", (signed_expiry,)).fetchone()[0]:

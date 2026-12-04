@@ -217,6 +217,29 @@ class WalletAPITest(unittest.TestCase):
             with psycopg.connect(self.conninfo) as conn:
                 conn.execute("UPDATE wallet_idempotency_policy SET signed_only_since = NULL")
 
+    def test_old_version_shaped_opaque_key_replays_without_creating_new_ones(self):
+        key = "wk1." + uuid4().hex
+        account_id = str(uuid4())
+        with psycopg.connect(self.conninfo) as conn:
+            conn.execute("ALTER TABLE idempotency_keys DISABLE TRIGGER wallet_legacy_idempotency_insert")
+            conn.execute("""
+                INSERT INTO idempotency_keys (principal_id, route, request_key, request_body, response_body, response_status)
+                VALUES (%s, '/accounts', %s, '{}', %s::jsonb, 201)
+            """, (self.credential["principal_id"], key, json.dumps({"account_id": account_id, "balance_paise": 0})))
+            conn.execute("ALTER TABLE idempotency_keys ENABLE TRIGGER wallet_legacy_idempotency_insert")
+        self.assertEqual(self.client.post("/accounts", headers={"Idempotency-Key": key}).json["account_id"], account_id)
+        fresh = self.client.post("/accounts", headers={"Idempotency-Key": "wk1." + uuid4().hex})
+        self.assertEqual((fresh.status_code, fresh.json["error"]), (400, "invalid_idempotency_key"))
+
+    def test_require_cutover_prevents_starting_against_a_pre_cutover_snapshot(self):
+        with patch.dict(os.environ, {
+            "WALLET_IDEMPOTENCY_SIGNING_KEYS": json.dumps({"active_key_id": "fixture", "keys": {"fixture": token_hex(32)}}),
+            "WALLET_REQUIRE_IDEMPOTENCY_CUTOVER": "1",
+        }):
+            os.environ.pop("WALLET_IDEMPOTENCY_SIGNING_KEYS_FILE", None)
+            with self.assertRaisesRegex(ValueError, "Activate the database idempotency cutover"):
+                create_app(self.conninfo)
+
     def test_successful_transfer_updates_both_balances(self):
         source = self.create_account()
         destination = self.create_account()

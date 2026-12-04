@@ -26,7 +26,10 @@ def create_app(conninfo: str = "") -> Flask:
     app.config["MAX_CONTENT_LENGTH"] = 16_384
     credentials = configured_credentials()
     signer = configured_signer()
-    require_cutover = os.environ.get("WALLET_REQUIRE_IDEMPOTENCY_CUTOVER") == "1"
+    cutover_setting = os.environ.get("WALLET_REQUIRE_IDEMPOTENCY_CUTOVER", "0")
+    if cutover_setting not in ("0", "1"):
+        raise ValueError("WALLET_REQUIRE_IDEMPOTENCY_CUTOVER must be 0 or 1.")
+    require_cutover = cutover_setting == "1"
     if require_cutover and signer is None:
         raise ValueError("Configure signing keys before requiring the idempotency cutover.")
     tracer = configure_observability(app)
@@ -60,6 +63,13 @@ def create_app(conninfo: str = "") -> Flask:
     pool.open(wait=True)
     app.extensions["wallet_pool"] = pool
     wallet = Wallet(pool)
+    if require_cutover:
+        with pool.connection() as conn, conn.transaction():
+            active = wallet.signed_keys_required(conn)
+        if not active:
+            pool.close()
+            app.extensions["wallet_tracer_provider"].shutdown()
+            raise ValueError("Activate the database idempotency cutover before starting this API.")
 
     @app.before_request
     def authenticate():

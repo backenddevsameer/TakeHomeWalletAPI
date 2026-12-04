@@ -113,3 +113,5 @@ This was the initial schedule for the core build. The implementation and verific
 - [ ] Run the workflow on a hosted test pull request and require it before release.
 - [x] Configure an hourly private reconciliation task and generic SNS alarms.
 - [ ] Verify live reconciliation alarm delivery, decide operational lag thresholds, and complete the remaining staging checks. See [ToDo.md](ToDo.md).
+- [x] Verify 30-day signed idempotency, legacy replay-only cutover, pruning, and recovery behavior locally.
+- [ ] Rehearse legacy cutover and signing-ring rotation on staging before retiring production reservations.

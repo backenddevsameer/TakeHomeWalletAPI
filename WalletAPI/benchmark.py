@@ -53,25 +53,37 @@ def sample_locks(stop):
     return samples, blocked_samples, peak_blocked
 
 
-def run_profile(base_url, target, seconds, shared_source):
+def run_profile(base_url, target, seconds, shared_source, *, server_issued_keys=False):
     transfers = target * seconds
-    sources = [request(base_url, "POST", "/accounts")[1]["account_id"]
-               for _ in range(1 if shared_source else 32)]
-    destinations = [request(base_url, "POST", "/accounts")[1]["account_id"] for _ in range(32)]
+
+    def issue_key(operation):
+        return request(base_url, "POST", "/idempotency-keys", {"operation": operation})[1]["idempotency_key"]
+
+    def create_account():
+        key = issue_key("create_account") if server_issued_keys else None
+        return request(base_url, "POST", "/accounts", key=key)[1]["account_id"]
+
+    sources = [create_account() for _ in range(1 if shared_source else 32)]
+    destinations = [create_account() for _ in range(32)]
     funds_per_source = (transfers + len(sources) - 1) // len(sources)
     for source in sources:
         request(base_url, "POST", "/transactions", {
             "type": "deposit", "account_id": source, "amount_paise": funds_per_source,
-        })
+        }, key=issue_key("deposit") if server_issued_keys else None)
 
-    run_key = uuid4().hex
+    if server_issued_keys:
+        # Provision the keys before the measurement window so timing covers the transfer endpoint.
+        keys = [issue_key("transfer") for _ in range(transfers)]
+    else:
+        run_key = uuid4().hex
+        keys = [f"{run_key}-{index}" for index in range(transfers)]
 
     def send_transfer(index, scheduled):
         try:
             status, _ = request(base_url, "POST", "/transactions", {
                 "type": "transfer", "from_account_id": sources[index % len(sources)],
                 "to_account_id": destinations[index % len(destinations)], "amount_paise": 1,
-            }, key=f"{run_key}-{index}")
+            }, key=keys[index])
         except HTTPError as error:
             status = error.code
             error.close()
@@ -130,6 +142,7 @@ def main():
     parser = argparse.ArgumentParser(description="Measure keyed wallet transfers on a disposable database.")
     parser.add_argument("--url", default="http://127.0.0.1:8080")
     parser.add_argument("--seconds", type=int, default=30, help="measurement window for each profile")
+    parser.add_argument("--server-issued-keys", action="store_true", help="use signed keys for every write")
     args = parser.parse_args()
     if args.seconds < 1:
         parser.error("--seconds must be positive")
@@ -139,8 +152,9 @@ def main():
     if not os.environ.get("WALLET_BENCH_TOKEN"):
         parser.error("Set WALLET_BENCH_TOKEN to a test funding credential.")
 
-    results = [run_profile(args.url.rstrip("/"), 100, args.seconds, False),
-               run_profile(args.url.rstrip("/"), 10, args.seconds, True)]
+    results = [run_profile(args.url.rstrip("/"), target, args.seconds, shared_source,
+                           server_issued_keys=args.server_issued_keys)
+               for target, shared_source in ((100, False), (10, True))]
     print(json.dumps(results, indent=2))
     return int(any(result["failures"] or not result["funds_conserved"] for result in results))
 

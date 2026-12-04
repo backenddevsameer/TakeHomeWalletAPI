@@ -19,7 +19,7 @@ Use the same capability ID, title, status, and severity in this catalog and [ToD
 | CAP-003 | Done | Atomic transfers and money validation | Ordered row locks, funds checks, integer amounts, balance bounds, and rollback cover success, refusal, and competing transfers. |
 | CAP-004 | Done | Append-only ledger and wallet history | Stable transaction IDs, transaction lookup, and paginated history for authorized callers. |
 | CAP-005 | Done | Local authentication and ownership | Operator-issued bearer tokens are stored as digests, revocable, and scoped by principal and funding authority. |
-| CAP-006 | Done | Scoped idempotency and replay | Repeat matching writes within 30 days. Reject changed input or expired keys. Prune expired bodies while retaining used-key records. |
+| CAP-006 | Done | Scoped idempotency and replay | Repeat matching writes within their replay window. Reject changed input or expired keys. CAP-030 adds signed issuance and legacy retirement. |
 | CAP-007 | Done | Legacy-data migration and ownership assignment | Schema can be reapplied, old funded accounts receive opening entries, and operator assignment protects legacy wallets. Global pre-upgrade keys remain reserved. |
 | CAP-008 | Done | Local PostgreSQL restart persistence | Named volume and startup migration are configured. Native restarts preserved balances and replay records. Compose lifecycle verification is CAP-022. |
 | CAP-009 | Done | Bounded database waits | Pool, lock, and statement timeouts return `503` on known transient errors. Integration tests cover rollback and safe retries. |
@@ -34,6 +34,7 @@ Use the same capability ID, title, status, and severity in this catalog and [ToD
 | CAP-018 | Done | Wallet spending limits | Operator-set outbound caps in paise reset on the UTC day. Tests cover concurrency, refusal and rollback, migrated counters, and runtime permissions. |
 | CAP-019 | Done | Holds and releases | Account owners can reserve available funds and release explicitly. Tests cover competing debits, authorization, release retries, and restart persistence. |
 | CAP-020 | Done | Transfer reversals | Accountants can post one full reversal using a verified case. Tests cover final failures, installments, private notices, operator release, and ledger reconciliation. Live identity and archive checks are CAP-024 and CAP-033. |
+| CAP-030 | Done | Bounded idempotency retention | Signed principal- and operation-bound keys expire after 30 days. Legacy cutover preserves replay deadlines and guards retirement. Tests cover physical prune, invalid claims, compatibility, and recovery defaults. Staging rollout is CAP-032. |
 | CAP-038 | Done | Local verification of short-lived Cognito credentials | Synthetic RS256 access tokens verified the 15-minute maximum, issuer and client binding, expiry, and funding scopes. Live Cognito verification is CAP-024. |
 | CAP-039 | Done | Client error propagation and correlation | API errors return safe messages and request and trace IDs. Tests verify that failed writes roll back and matching spans and logs omit database error details. |
 | CAP-040 | Done | Transactional archive outbox and local recovery | Every committed ledger movement enqueues an archive job. A fresh PostgreSQL restore preserved balances, replay results, and pending work. Live S3 acceptance is CAP-033. |
@@ -51,9 +52,8 @@ Use the same capability ID, title, status, and severity in this catalog and [ToD
 | CAP-027 | Medium | TBD | Internal transport and telemetry hardening | Decide how to secure gateway-to-app and OTLP traffic and dashboard access in the target environment. |
 | CAP-028 | Medium | QE | Ledger reconciliation and operational alerts | The read-only job and generic SNS alarms are configured. Live scheduling, alert delivery, and operational thresholds remain open. |
 | CAP-029 | Medium | QE | Secured throughput benchmark | Native HTTPS measured 99.90 and 10.00 TPS with no failed transfers. Staged ingress, Cognito, and remote telemetry still need measurement. |
-| CAP-030 | Medium | TBD | Bounded idempotency retention | Server-issued expiring keys are approved in principle. A 30-day window and a replay-only legacy cutover are proposed. |
 | CAP-031 | High | SE | Client access and security acceptance | Local credential, isolation, and redaction tests passed. Public readiness is blocked in the gateway configuration and mocked AWS plans. Live TLS, WAF, rotation, alert delivery, and deployment scans remain open. |
-| CAP-032 | High | QE | AWS deployment files | Terraform validation and two mocked plans passed. An approved target account is required for the real plan and staging deployment. |
+| CAP-032 | High | QE | AWS deployment files | Terraform validation and two mocked plans passed. The real plan, deployment and signed-key cutover need an approved staging account. |
 | CAP-033 | High | QE | S3 transaction archival service | Worker and backfill are implemented. S3 stubs confirm encrypted conditional uploads. Verify delivery, recovery, and retention in S3. |
 | CAP-034 | Medium | TBD | Full double-entry accounting | Review a typed, append-only journal with balanced entries and a reconciled migration from the movement ledger. |
 | CAP-035 | Medium | TBD | Withdrawals and external payment settlement | Define payment provider, lifecycle, reconciliation, and error handling. |

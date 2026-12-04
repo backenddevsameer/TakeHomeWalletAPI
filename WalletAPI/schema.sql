@@ -226,7 +226,7 @@ BEGIN
     IF NOT NEW.server_issued THEN
         EXECUTE format('LOCK TABLE %I.wallet_idempotency_policy IN ACCESS SHARE MODE', TG_TABLE_SCHEMA);
         EXECUTE format('SELECT signed_only_since FROM %I.wallet_idempotency_policy', TG_TABLE_SCHEMA) INTO cutover;
-        IF cutover IS NOT NULL THEN
+        IF cutover IS NOT NULL OR NEW.request_key ~ '^wk[0-9]+\.' THEN
             RAISE EXCEPTION 'Opaque idempotency keys are replay-only' USING ERRCODE = 'check_violation';
         END IF;
     END IF;

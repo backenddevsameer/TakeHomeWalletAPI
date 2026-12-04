@@ -28,6 +28,7 @@ Every wallet endpoint takes an `Authorization: Bearer <token>` header.
 | Request | Input | Success |
 | --- | --- | --- |
 | `POST /accounts` | Empty body | `201` with a new owned `account_id` and zero `balance_paise` |
+| `POST /idempotency-keys` | An authenticated request with `operation` | `201` with the server-issued key, operation, and UTC expiry |
 | `GET /accounts/{id}/balance` | Owned account | `200` with the current balance |
 | `GET /accounts/{id}/availability` | Owned account | `200` with `balance_paise`, `held_paise`, and `available_paise` |
 | `POST /accounts/{id}/holds` | Owned account, `amount_paise`, and `Idempotency-Key` | `201` with `hold_id`, `account_id`, `amount_paise`, and `status: held` |
@@ -86,12 +87,25 @@ One PostgreSQL snapshot compares booked balances with net posted movements and r
 
 ## Retry behavior and timeouts
 
-Supply `Idempotency-Key` to protect a write against retries. Keys can contain 1–128 visible ASCII characters, excluding commas. They are scoped by authenticated principal and endpoint. For 30 days, the same normalized input replays its recorded response, including the original transaction ID or business refusal. Different input returns `409 idempotency_conflict`. An expired key returns `409 idempotency_key_expired` and cannot move money again, even after its body is pruned. Use a new key only for a new intended operation.
+Request a key with `POST /idempotency-keys` and an `operation` of `create_account`, `deposit`, `transfer`, `create_hold`, `release_hold`, or `reverse_transfer`. Send the returned `idempotency_key` in the `Idempotency-Key` header. The key is signed for the authenticated principal and operation and expires 30 days after issuance.
 
-The operator can prune up to 1,000 expired bodies per invocation. The principal, route, key, and expiration are retained to block late retries.
+Save the key before sending a write. Reusing it with the same normalized input replays the recorded result, including a business refusal. Different input returns `409 idempotency_conflict`. An expired key with a known signature returns `409 idempotency_key_expired` even after its record has been removed. When its verification key has been retired, it is rejected as invalid. Reconcile an unresolved outcome against transaction history before creating another operation.
+
+### Legacy cutover and pruning
+
+Deploy the upgraded database and API, verify key issuance, and migrate clients to issued keys. Before activation, existing clients can continue their previous write behavior. Once all API tasks and supported rollback images recognize the cutover, the operator can enable it. The database records the activation time and the command is safe to rerun.
+
+```powershell
+docker compose run --rm migrate python -m WalletAPI.admin enable-idempotency-cutover
+```
+
+After activation every client write requires a key. A known opaque key can replay its original response through its existing deadline. Unknown opaque keys return `409 legacy_idempotency_key`. Deploy with `WALLET_REQUIRE_IDEMPOTENCY_CUTOVER=1` after activation so a restore from before the cutover stays offline until the operator reapplies it.
+
+The usual prune command deletes expired signed records and clears the bodies of expired legacy records, up to 1,000 rows per invocation. Keep legacy reservations until every serving and supported rollback image enforces the cutover. Then retire them in batches using the explicit operator command. Unexpired legacy rows keep their original deadline.
 
 ```powershell
 docker compose run --rm migrate python -m WalletAPI.admin prune-expired
+docker compose run --rm migrate python -m WalletAPI.admin retire-legacy-idempotency-keys
 ```
 
 | Environment variable | Default | Limit |
@@ -153,6 +167,8 @@ Run load checks only against a disposable stack because the benchmark creates ac
 ```powershell
 docker compose exec -e WALLET_BENCH_TOKEN api python -m WalletAPI.benchmark --seconds 30
 ```
+
+Add `--server-issued-keys` when testing the cutover configuration. The benchmark obtains the transfer keys before the timed window.
 
 The benchmark tests 100 TPS across accounts and 10 TPS on one shared source. The native 30-second run used TLS 1.3, local authentication, and in-memory tracing. It measured 99.90 TPS at 38.46 ms p95 across accounts and 10.00 TPS at 37.65 ms p95 on one source. All 3,300 transfers committed, funds reconciled within the workload, and the sampler saw no lock waits. The staged ingress, Cognito, and remote telemetry still need measurement. See [ToDo.md](ToDo.md).
 
