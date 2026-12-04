@@ -1,0 +1,14 @@
+# Replace placeholders in a local, untracked terraform.tfvars file.
+aws_region            = "<aws-region>"
+aws_account_id        = "<12-digit-account-id>"
+name                  = "wallet-stage"
+vpc_cidr              = "<approved-private-vpc-cidr>"
+api_domain            = "wallet.example.invalid"
+acm_certificate_arn   = "<certificate-arn>"
+route53_zone_id       = null
+cognito_domain_prefix = "<available-cognito-domain-prefix>"
+collector_image       = "<approved-adot-image-uri>@sha256:<64-hex-digest>"
+client_cidrs          = []
+cognito_clients       = {}
+image_digest          = null
+enable_services       = false

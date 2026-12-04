@@ -1,0 +1,6 @@
+# Use an approved state bucket managed separately from this stack.
+bucket       = "<encrypted-state-bucket>"
+key          = "wallet/staging.tfstate"
+region       = "<state-bucket-region>"
+encrypt      = true
+use_lockfile = true

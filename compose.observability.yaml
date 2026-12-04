@@ -1,0 +1,32 @@
+services:
+  api:
+    environment:
+      WALLET_LOG_FILE: /run/wallet/logs/access.ndjson
+      OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: http://jaeger:4318/v1/traces
+    volumes:
+      - wallet_logs:/run/wallet/logs
+    networks: [frontend, database, telemetry]
+
+  logstash:
+    image: docker.elastic.co/logstash/logstash:9.5.7
+    volumes:
+      - wallet_logs:/run/wallet/logs:ro
+      - logstash_state:/usr/share/logstash/data
+      - ./deploy/logstash-input.conf:/usr/share/logstash/pipeline/10-wallet.conf:ro
+      - ./deploy/logstash-stdout.conf:/usr/share/logstash/pipeline/logstash.conf:ro
+    depends_on:
+      tls-init:
+        condition: service_completed_successfully
+    networks: [telemetry]
+
+  jaeger:
+    image: cr.jaegertracing.io/jaegertracing/jaeger:2.23.0
+    ports:
+      - "127.0.0.1:16686:16686"
+    networks: [telemetry]
+
+networks:
+  telemetry:
+
+volumes:
+  logstash_state:

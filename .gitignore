@@ -3,3 +3,16 @@ __pycache__/
 .venv/
 .env
 .env.*
+*.key
+*.pem
+*.pfx
+*.dump
+*.dump.age
+*.ndjson
+wallet-local-ca.crt
+.terraform/
+*.tfstate*
+*.tfplan
+*.tfvars
+*.tfvars.json
+backend.hcl

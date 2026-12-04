@@ -1,0 +1,4 @@
+volumes:
+  wallet_data:
+    external: true
+    name: ${WALLET_ENCRYPTED_VOLUME:?Set the name of an existing encrypted external volume}

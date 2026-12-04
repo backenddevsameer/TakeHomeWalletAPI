@@ -1,0 +1,7 @@
+services:
+  logstash:
+    environment:
+      WALLET_ELASTICSEARCH_URL: ${WALLET_ELASTICSEARCH_URL:?Set the HTTPS Elasticsearch URL}
+      WALLET_ELASTICSEARCH_API_KEY: ${WALLET_ELASTICSEARCH_API_KEY:?Set the ingestion API key}
+    volumes:
+      - ./deploy/logstash-elastic.conf:/usr/share/logstash/pipeline/logstash.conf:ro
